@@ -39,8 +39,6 @@ type Defaults struct {
 	Prefetch        int    `yaml:"prefetch"`
 	DeclareTopology *bool  `yaml:"declare_topology"`
 	DLQTTLDays      *int   `yaml:"dlq_ttl_days"` // 0 => DLQ messages never expire
-
-	Autoscale AutoscaleFile `yaml:"autoscale"`
 }
 
 type Server struct {
@@ -73,8 +71,6 @@ type Job struct {
 	DeclareTopology  *bool      `yaml:"declare_topology"`
 	DLQ              string     `yaml:"dlq"` // empty => queue + ".dlq"
 	DLQTTLDays       *int       `yaml:"dlq_ttl_days"`
-
-	Autoscale AutoscaleFile `yaml:"autoscale"`
 }
 
 // StringList unmarshals a YAML string or sequence of strings.
@@ -138,7 +134,6 @@ type ResolvedJob struct {
 	DeclareTopology  bool
 	DLQ              string
 	DLQTTL           time.Duration // 0 => DLQ messages never expire
-	Autoscale        Autoscale
 }
 
 // Only ${VAR} and ${VAR:-default} are expanded; a bare "$" is kept literally
@@ -286,7 +281,6 @@ func resolveJobs(cfg *File) ([]ResolvedJob, error) {
 				DeclareTopology:  declare,
 				DLQ:              firstNonEmpty(j.DLQ, firstNonEmpty(j.Queue, j.Name)+".dlq"),
 				DLQTTL:           time.Duration(intOrDefault(j.DLQTTLDays, *cfg.Defaults.DLQTTLDays)) * 24 * time.Hour,
-				Autoscale:        resolveAutoscale(j.Autoscale, cfg.Defaults.Autoscale),
 			}
 			if err := validateJob(rj); err != nil {
 				return nil, fmt.Errorf("job %q: %w", j.Name, err)
@@ -323,7 +317,7 @@ func validateJob(j ResolvedJob) error {
 	if j.DLQTTL < 0 {
 		return errors.New("dlq_ttl_days must be >= 0")
 	}
-	return j.Autoscale.Validate()
+	return nil
 }
 
 // ValidateURL reports whether raw is an absolute http(s) URL with a host.
@@ -416,10 +410,6 @@ func boolOrDefault(p *bool, def bool) bool {
 }
 
 func (j ResolvedJob) String() string {
-	s := fmt.Sprintf("job=%s server=%s queue=%s url=%s workers=%d timeout=%s retry=%d prefetch=%d",
-		j.LogicName, j.ServerName, j.Queue, j.URL, j.InitialWorkers(), j.Timeout, j.RetryLimit, j.Prefetch)
-	if a := j.Autoscale; a.Enabled {
-		s += fmt.Sprintf(" autoscale=%d-%d", a.Min, a.Max)
-	}
-	return s
+	return fmt.Sprintf("job=%s server=%s queue=%s url=%s workers=%d timeout=%s retry=%d prefetch=%d",
+		j.LogicName, j.ServerName, j.Queue, j.URL, j.Count, j.Timeout, j.RetryLimit, j.Prefetch)
 }
